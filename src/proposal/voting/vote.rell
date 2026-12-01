@@ -5,6 +5,37 @@ enum voting_result {
 }
 
 
-function positive_votes(proposal) = vote @? { proposal, .vote == true } (@sum 1) ?: 0;
-function negative_votes(proposal) = vote @? { proposal, .vote == false } (@sum 1) ?: 0;
+function positive_votes(proposal) = if (proposal.state == proposal_state.PENDING)
+    ((v: vote, vsm: voter_set_member) @? {
+        v.proposal == proposal,
+        v.vote == true,
+        vsm.voter_set == proposal.voter_set,
+        vsm.provider == v.provider
+    } (@sum 1) ?: 0)
+else
+    (vote @? { proposal, .vote == true } (@sum 1) ?: 0);
+
+function negative_votes(proposal) = if (proposal.state == proposal_state.PENDING)
+    ((v: vote, vsm: voter_set_member) @? {
+        v.proposal == proposal,
+        v.vote == false,
+        vsm.voter_set == proposal.voter_set,
+        vsm.provider == v.provider
+    } (@sum 1) ?: 0)
+else
+    (vote @? { proposal, .vote == false } (@sum 1) ?: 0);
+
 function max_votes(voter_set) = voter_set_member @ { voter_set } (@sum 1);
+
+function delete_pending_votes_for_voter_set_member(voter_set, provider) {
+    val stale_votes = (v: vote, p: proposal) @* {
+        v.proposal == p,
+        p.voter_set == voter_set,
+        p.state == proposal_state.PENDING,
+        v.provider == provider
+    } ( v );
+    for (v in stale_votes) {
+        delete vote_transaction @? { v };
+        delete v;
+    }
+}

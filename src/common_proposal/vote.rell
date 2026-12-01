@@ -4,6 +4,37 @@ enum common_voting_result {
     rejected
 }
 
-function positive_common_votes(common_proposal) = common_vote @? { common_proposal, .vote == true } (@sum 1) ?: 0;
-function negative_common_votes(common_proposal) = common_vote @? { common_proposal, .vote == false } (@sum 1) ?: 0;
+function positive_common_votes(common_proposal) = if (common_proposal.state == common_proposal_state.PENDING)
+    ((v: common_vote, vsm: common_voter_set_member) @? {
+        v.proposal == common_proposal,
+        v.vote == true,
+        vsm.voter_set == common_proposal.voter_set,
+        vsm.pubkey == v.pubkey
+    } (@sum 1) ?: 0)
+else
+    (common_vote @? { common_proposal, .vote == true } (@sum 1) ?: 0);
+
+function negative_common_votes(common_proposal) = if (common_proposal.state == common_proposal_state.PENDING)
+    ((v: common_vote, vsm: common_voter_set_member) @? {
+        v.proposal == common_proposal,
+        v.vote == false,
+        vsm.voter_set == common_proposal.voter_set,
+        vsm.pubkey == v.pubkey
+    } (@sum 1) ?: 0)
+else
+    (common_vote @? { common_proposal, .vote == false } (@sum 1) ?: 0);
+
 function max_common_votes(common_voter_set) = common_voter_set_member @ { common_voter_set } (@sum 1);
+
+function delete_pending_common_votes_for_member(voter_set: common_voter_set, member: pubkey) {
+    val stale_votes = (v: common_vote, p: common_proposal) @* {
+        v.proposal == p,
+        p.voter_set == voter_set,
+        p.state == common_proposal_state.PENDING,
+        v.pubkey == member
+    } ( v );
+    for (v in stale_votes) {
+        delete common_vote_transaction @? { v };
+        delete v;
+    }
+}
