@@ -68,11 +68,17 @@ struct module_args {
     container_reduce_space_margin_requirement: decimal = 0.2; // The required margin of free space in percent to allow reducing space
     container_reduce_space_resource_usage_statistics_expire_ms: integer = 1000 * 60 * 10; // A resource usage data from anchoring chain must be sent within this time period to allow reducing space
     migration_staking_account_state_send_limit: integer = 100;
-    token_rate_update_interval_ms: integer;
+    token_rate_update_interval_ms: [redacted];
     chromia_foundation_mint_time_limit_ms: integer = millis_per_day;
     chromia_foundation_mint_amount_limit: integer = 150000 * 1000000; // 150k CHR, at 2025-04-15 this is ~0.08 / 12500 USD
     /** Hard cap on CHR total supply, in units. 0 disables it. See economy_chain_max_supply.rell. */
     max_supply: big_integer = 0;
+    /** Preconfigured Chromia Foundation voter set members initialized atomically in init(). */
+    chromia_foundation_initial_members: gtv = list<pubkey>().to_gtv();
+    /** Preconfigured Chromia Foundation voter set threshold (0 = supermajority). */
+    chromia_foundation_initial_threshold: integer = 0;
+    /** Explicit allowlist of pubkeys authorized to call create_chromia_foundation_voter_set() post-init. */
+    chromia_foundation_bootstrap_pubkeys: gtv = list<pubkey>().to_gtv();
 }
 
 val units_per_asset = (10).pow(chain_context.args.asset_decimals);
@@ -91,6 +97,7 @@ operation init() {
     create_deposit_account();
 
     create_chromia_foundation_account();
+    init_chromia_foundation_voter_set_if_configured();
 
     __staking_init();
     set_initial_token_rates();
