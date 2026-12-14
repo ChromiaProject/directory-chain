@@ -1,0 +1,85 @@
+module;
+
+/**
+ * Node and provider public key formats.
+ *
+ * Accepted encodings (exact length and exact prefix, nothing else):
+ * - secp256k1, compressed (33 bytes).
+ * - Legacy Dilithium2 (1336 bytes), kept so that keys registered before ML-DSA keep validating.
+ * - ML-DSA-44, ML-DSA-65 and ML-DSA-87 (FIPS 204) as X.509 SubjectPublicKeyInfo DER, with the
+ *   NIST OIDs 2.16.840.1.101.3.4.3.17, .18 and .19 (1334, 1974 and 2614 bytes).
+ * - Hybrid envelopes from the Chromia PQ signature spec v1: header "PQ" 0x01 <id>, then two parts,
+ *   each with a 16-bit big-endian length.
+ *   - 0x01: P-256 SPKI (91 bytes) and ML-DSA-65 SPKI (2073 bytes in total).
+ *   - 0x02: compressed secp256k1 (33 bytes) and ML-DSA-65 SPKI (2015 bytes in total).
+ *
+ * The check is structural: it pins the algorithm and length. It does not prove that the key
+ * bytes are a valid point or lattice key; Postchain does that when it verifies signatures.
+ * Anything unknown is rejected.
+ */
+
+val SECP256K1_PUBKEY_SIZE = 33;
+val LEGACY_DILITHIUM2_PUBKEY_SIZE = 1336;
+
+// SPKI DER header: SEQUENCE, AlgorithmIdentifier { OID id-ml-dsa-* }, BIT STRING with 0 unused bits.
+val ML_DSA_44_SPKI_PREFIX = x"30820532300b060960864801650304031103820521" + x"00";
+val ML_DSA_65_SPKI_PREFIX = x"308207b2300b0609608648016503040312038207a1" + x"00";
+val ML_DSA_87_SPKI_PREFIX = x"30820a32300b060960864801650304031303820a21" + x"00";
+val ML_DSA_44_SPKI_SIZE = 1334;
+val ML_DSA_65_SPKI_SIZE = 1974;
+val ML_DSA_87_SPKI_SIZE = 2614;
+
+// P-256 SPKI DER header for an uncompressed point (0x04 || X || Y).
+val P256_SPKI_PREFIX = x"3059301306072a8648ce3d020106082a8648ce3d03010703420004";
+val P256_SPKI_SIZE = 91;
+
+val HYBRID_P256_MLDSA65_HEADER = x"50510101";
+val HYBRID_SECP256K1_MLDSA65_HEADER = x"50510102";
+
+function has_prefix(bytes: byte_array, prefix: byte_array): boolean =
+    bytes.size() >= prefix.size() and bytes.sub(0, prefix.size()) == prefix;
+
+function is_exact_spki(bytes: byte_array, prefix: byte_array, size: integer): boolean =
+    bytes.size() == size and has_prefix(bytes, prefix);
+
+function is_compressed_secp256k1(bytes: byte_array): boolean =
+    bytes.size() == SECP256K1_PUBKEY_SIZE and (bytes[0] == 2 or bytes[0] == 3);
+
+function read_u16(bytes: byte_array, at: integer): integer = bytes[at] * 256 + bytes[at + 1];
+
+/** Splits an envelope with exactly two length-prefixed parts; null on any mismatch. */
+function split_hybrid_envelope(bytes: byte_array, header: byte_array): (byte_array, byte_array)? {
+    if (bytes.size() < 8 or not has_prefix(bytes, header)) return null;
+    val first_size = read_u16(bytes, 4);
+    val second_size_at = 6 + first_size;
+    if (bytes.size() < second_size_at + 2) return null;
+    val second_size = read_u16(bytes, second_size_at);
+    if (bytes.size() != second_size_at + 2 + second_size) return null;
+    return (bytes.sub(6, second_size_at), bytes.sub(second_size_at + 2));
+}
+
+function is_valid_hybrid_pubkey(bytes: byte_array): boolean {
+    val p256 = split_hybrid_envelope(bytes, HYBRID_P256_MLDSA65_HEADER);
+    if (p256 != null) {
+        return is_exact_spki(p256[0], P256_SPKI_PREFIX, P256_SPKI_SIZE)
+            and is_exact_spki(p256[1], ML_DSA_65_SPKI_PREFIX, ML_DSA_65_SPKI_SIZE);
+    }
+    val secp = split_hybrid_envelope(bytes, HYBRID_SECP256K1_MLDSA65_HEADER);
+    if (secp != null) {
+        return is_compressed_secp256k1(secp[0])
+            and is_exact_spki(secp[1], ML_DSA_65_SPKI_PREFIX, ML_DSA_65_SPKI_SIZE);
+    }
+    return false;
+}
+
+function is_valid_node_pubkey(pubkey: byte_array): boolean =
+    pubkey.size() == SECP256K1_PUBKEY_SIZE
+    or pubkey.size() == LEGACY_DILITHIUM2_PUBKEY_SIZE
+    or is_exact_spki(pubkey, ML_DSA_44_SPKI_PREFIX, ML_DSA_44_SPKI_SIZE)
+    or is_exact_spki(pubkey, ML_DSA_65_SPKI_PREFIX, ML_DSA_65_SPKI_SIZE)
+    or is_exact_spki(pubkey, ML_DSA_87_SPKI_PREFIX, ML_DSA_87_SPKI_SIZE)
+    or is_valid_hybrid_pubkey(pubkey);
+
+function require_node_pubkey(pubkey: byte_array) {
+    require(is_valid_node_pubkey(pubkey), "Wrong size of public key: %d".format(pubkey.size()));
+}

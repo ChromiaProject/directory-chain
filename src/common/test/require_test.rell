@@ -6,6 +6,7 @@ import ^.helper_operations.*;
 import ^.setup.*;
 import ^^.operations.*;
 import provider_auth.test.helper_operations.*;
+import common_helpers.pubkey.*;
 
 function test_require_pubkey() {
     // success
@@ -19,6 +20,72 @@ function test_require_pubkey() {
     assert_fails(require_pubkey(x"", *));
     assert_fails(require_pubkey(x"ff", *));
     assert_fails(require_pubkey(x"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", *));
+}
+
+function filler(size: integer): byte_array {
+    val bytes = list<integer>();
+    for (i in range(size)) bytes.add(i % 256);
+    return byte_array.from_list(bytes);
+}
+
+function u16(value: integer): byte_array = byte_array.from_list([value / 256, value % 256]);
+
+function envelope(header: byte_array, first: byte_array, second: byte_array): byte_array =
+    header + u16(first.size()) + first + u16(second.size()) + second;
+
+function ml_dsa_44_spki() = ML_DSA_44_SPKI_PREFIX + filler(1312);
+function ml_dsa_65_spki() = ML_DSA_65_SPKI_PREFIX + filler(1952);
+function ml_dsa_87_spki() = ML_DSA_87_SPKI_PREFIX + filler(2592);
+function p256_spki() = P256_SPKI_PREFIX + filler(64);
+
+function test_require_pubkey_accepts_pq_keys() {
+    // Legacy Dilithium2 size stays accepted for keys registered before ML-DSA.
+    require_pubkey(filler(1336));
+
+    // FIPS 204 keys as X.509 SPKI.
+    assert_equals(ml_dsa_44_spki().size(), 1334);
+    assert_equals(ml_dsa_65_spki().size(), 1974);
+    assert_equals(ml_dsa_87_spki().size(), 2614);
+    require_pubkey(ml_dsa_44_spki());
+    require_pubkey(ml_dsa_65_spki());
+    require_pubkey(ml_dsa_87_spki());
+
+    // Hybrid envelopes from the PQ signature spec v1.
+    val hybrid_p256 = envelope(x"50510101", p256_spki(), ml_dsa_65_spki());
+    val hybrid_secp = envelope(x"50510102", rell.test.pubkeys.alice, ml_dsa_65_spki());
+    assert_equals(hybrid_p256.size(), 2073);
+    assert_equals(hybrid_secp.size(), 2015);
+    require_pubkey(hybrid_p256);
+    require_pubkey(hybrid_secp);
+}
+
+function test_require_pubkey_rejects_malformed_pq_keys() {
+    // Right OID, wrong length.
+    assert_fails(require_pubkey(ML_DSA_65_SPKI_PREFIX + filler(1951), *));
+    assert_fails(require_pubkey(ML_DSA_65_SPKI_PREFIX + filler(1953), *));
+    // Length of ML-DSA-65 with the ML-DSA-44 OID (algorithm mismatch).
+    assert_fails(require_pubkey(ML_DSA_44_SPKI_PREFIX + filler(1952), *));
+    // Right length, unknown OID.
+    assert_fails(require_pubkey(x"308207b2300b0609608648016503040314038207a100" + filler(1952), *));
+    // Random bytes of a PQ size.
+    assert_fails(require_pubkey(filler(1974), *));
+    assert_fails(require_pubkey(filler(2073), *));
+    assert_fails(require_pubkey(filler(2015), *));
+
+    // Hybrid: unknown scheme byte.
+    assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
+    // Hybrid: wrong inner algorithm.
+    assert_fails(require_pubkey(envelope(x"50510102", rell.test.pubkeys.alice, ml_dsa_44_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510101", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510102", p256_spki(), ml_dsa_65_spki()), *));
+    // Hybrid: classical half is not a compressed point.
+    assert_fails(require_pubkey(envelope(x"50510102", x"04" + filler(32), ml_dsa_65_spki()), *));
+    // Hybrid: trailing byte, truncated, or a lying length field.
+    val good = envelope(x"50510102", rell.test.pubkeys.alice, ml_dsa_65_spki());
+    assert_fails(require_pubkey(good + x"00", *));
+    assert_fails(require_pubkey(good.sub(0, good.size() - 1), *));
+    assert_fails(require_pubkey(x"50510102" + u16(34) + good.sub(6), *));
+    assert_fails(require_pubkey(x"50510102", *));
 }
 
 function test_require_active_blockchain() {
