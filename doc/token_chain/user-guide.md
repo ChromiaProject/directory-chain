@@ -110,6 +110,25 @@ chr tx --evm-auth EVM_WALLET_ADDRESS --blockchain-rid ${TOKEN_CHAIN_RID} revoke_
 
 You can use the same query as listed above to see the status of your proposal.
 
+## Remove a bridge
+
+A token owner can remove an approved bridge by calling:
+
+```shell
+chr tx --evm-auth EVM_WALLET_ADDRESS --blockchain-rid ${TOKEN_CHAIN_RID} remove_token_bridge ${ASSET_ID} ${[NETWORK_BRIDGE]}
+```
+
+Where each network bridge is defined by:
+
+```rell
+struct network_bridge {
+    network_id: integer;
+    bridge_contract: byte_array;
+}
+```
+
+Removal is fail-closed: every ERC-20 asset registered on the bridge contract must belong to the authenticated token. A bridge shared with any other token cannot be removed through this operation.
+
 ## Minting
 
 If you are a minter and the policy allows it you can mint new tokens to your account by calling the operation below:

@@ -89,6 +89,164 @@ function test_remove_token_bridge() {
     assert_bridge_events(bridge_contract2, 100);
 }
 
+function test_remove_token_bridge_rejects_unrelated_token_owner() {
+    val bridge_contract = x"AA".repeat(20);
+    val first_token_contract = x"CC".repeat(20);
+    create_token_with_approved_bridge(
+        rell.test.keypairs.bob,
+        "First Token",
+        "ONE",
+        bridge_contract,
+        first_token_contract
+    );
+
+    create_token_without_bridge(rell.test.keypairs.charlie, "Second Token", "TWO");
+
+    val second_token = token @ { .asset.name == "Second Token" };
+    val remove_token_bridge_op = remove_token_bridge(
+        second_token.asset.id, [network_bridge(97, bridge_contract)]
+    );
+
+    rell.test.tx().op(
+        ft4.test_utils.evm_auth_operation_for(rell.test.keypairs.charlie.priv, remove_token_bridge_op),
+        remove_token_bridge_op
+    ).run_must_fail("Bridge is not exclusively registered to the authenticated token");
+
+    assert_bridge(bridge_contract, first_token_contract);
+}
+
+function test_remove_token_bridge_rejects_shared_bridge() {
+    val shared_bridge_contract = x"AA".repeat(20);
+    val first_token_contract = x"CC".repeat(20);
+    val second_token_contract = x"DD".repeat(20);
+
+    create_token_with_approved_bridge(
+        rell.test.keypairs.bob,
+        "First Token",
+        "ONE",
+        shared_bridge_contract,
+        first_token_contract
+    );
+    val second_token = create_token_with_approved_bridge(
+        rell.test.keypairs.charlie,
+        "Second Token",
+        "TWO",
+        shared_bridge_contract,
+        second_token_contract
+    );
+
+    val registered_bridge = eif.hbridge_erc20.get_bridge_contracts(97)[0];
+    assert_equals(registered_bridge.erc20_assets.size(), 2);
+
+    val remove_token_bridge_op = remove_token_bridge(
+        second_token.asset.id, [network_bridge(97, shared_bridge_contract)]
+    );
+
+    rell.test.tx().op(
+        ft4.test_utils.evm_auth_operation_for(rell.test.keypairs.charlie.priv, remove_token_bridge_op),
+        remove_token_bridge_op
+    ).run_must_fail("Bridge is not exclusively registered to the authenticated token");
+
+    val remaining_bridge = eif.hbridge_erc20.get_bridge_contracts(97)[0];
+    assert_equals(remaining_bridge.contract_address, shared_bridge_contract);
+    assert_equals(remaining_bridge.erc20_assets.size(), 2);
+}
+
+function test_remove_token_bridge_allows_multiple_contracts_for_same_token() {
+    val bridge_contract = x"AA".repeat(20);
+    val token_contract = x"CC".repeat(20);
+    val second_token_contract = x"DD".repeat(20);
+    val test_token = create_token_with_approved_bridge(
+        rell.test.keypairs.bob,
+        "Test Token",
+        "TST2",
+        bridge_contract,
+        token_contract
+    );
+
+    rell.test.tx().op(mint_to(test_token.owner, token_chain_constants.bridge_fee)).run();
+    propose_and_approve_bridge(
+        test_token,
+        bridge_contract,
+        second_token_contract,
+        rell.test.keypairs.bob,
+        use_snapshots = false
+    );
+
+    val registered_bridge = eif.hbridge_erc20.get_bridge_contracts(97)[0];
+    assert_equals(registered_bridge.erc20_assets.size(), 2);
+
+    val remove_token_bridge_op = remove_token_bridge(
+        test_token.asset.id, [network_bridge(97, bridge_contract)]
+    );
+    rell.test.tx().op(
+        ft4.test_utils.evm_auth_operation_for(rell.test.keypairs.bob.priv, remove_token_bridge_op),
+        remove_token_bridge_op
+    ).run();
+
+    assert_equals(eif.hbridge_erc20.get_bridge_contracts(97).size(), 0);
+}
+
+function create_token_without_bridge(keypair: rell.test.keypair, name: text, symbol: text): token {
+    do_create_account(keypair, token_chain_constants.listing_fee);
+
+    val propose_token_op = propose_token(name, symbol, 6, "http://test.com", [], []);
+    rell.test.tx().op(
+        ft4.test_utils.evm_auth_operation_for(keypair.priv, propose_token_op),
+        propose_token_op
+    ).run();
+    vote_yes_on_latest_proposal(rell.test.keypairs.alice);
+
+    return token @ { .asset.name == name };
+}
+
+function create_token_with_approved_bridge(
+    keypair: rell.test.keypair,
+    name: text,
+    symbol: text,
+    bridge_contract: byte_array,
+    token_contract: byte_array
+): token {
+    do_create_account(keypair, token_chain_constants.listing_fee + token_chain_constants.bridge_fee);
+
+    val propose_token_op = propose_token(name, symbol, 6, "http://test.com", [], []);
+    rell.test.tx().op(
+        ft4.test_utils.evm_auth_operation_for(keypair.priv, propose_token_op),
+        propose_token_op
+    ).run();
+    vote_yes_on_latest_proposal(rell.test.keypairs.alice);
+
+    val created_token = token @ { .asset.name == name };
+    propose_and_approve_bridge(created_token, bridge_contract, token_contract, keypair);
+
+    return created_token;
+}
+
+function propose_and_approve_bridge(
+    created_token: token,
+    bridge_contract: byte_array,
+    token_contract: byte_array,
+    keypair: rell.test.keypair,
+    use_snapshots: boolean = true
+) {
+    val propose_bridge_op = propose_token_bridge(
+        created_token.asset.id,
+        [bridge_configuration(
+            network_id = 97,
+            bridge_contract = bridge_contract,
+            token_contract = token_contract,
+            eif.hbridge.bridge_mode.foreign,
+            use_snapshots,
+            skip_to_height = 0,
+        )]
+    );
+    rell.test.tx().op(
+        ft4.test_utils.evm_auth_operation_for(keypair.priv, propose_bridge_op),
+        propose_bridge_op
+    ).run();
+    vote_yes_on_latest_proposal(rell.test.keypairs.alice);
+}
+
 function assert_bridge(bridge_contract: byte_array, token_contract: byte_array) {
     val registered_bridges = eif.hbridge_erc20.get_bridge_contracts(97);
     assert_equals(registered_bridges.size(), 1);

@@ -29,6 +29,7 @@ operation remove_token_bridge(asset_id: byte_array, bridges: list<network_bridge
         val existing_bridges = eif.hbridge_erc20.get_bridge_contracts(bridge.network_id);
         require(exists(existing_bridges @* { .contract_address == bridge.bridge_contract }),
             "Bridge %s on network %s does not exist".format(bridge.bridge_contract, bridge.network_id));
+        require_bridge_exclusively_registered_to_asset(bridge, asset);
         eif.hbridge_core.unregister_bridge(
                     bridge.network_id,
                     bridge.bridge_contract,
@@ -38,4 +39,18 @@ operation remove_token_bridge(asset_id: byte_array, bridges: list<network_bridge
     }
     send_message(eif.dynamic_config.eif_event_receiver_dynamic_remove_topic,
         eif.dynamic_config.eif_event_receiver_dynamic_remove_message(remove_eif_contracts).to_gtv());
+}
+
+function require_bridge_exclusively_registered_to_asset(bridge: network_bridge, asset: ft4.assets.asset) {
+    val bridge_assets = eif.hbridge_erc20.get_registered_bridge_erc20_assets(
+        bridge.network_id,
+        bridge.bridge_contract
+    );
+    val error = "Bridge is not exclusively registered to the authenticated token";
+
+    // Empty registrations must fail closed: bridge existence alone does not prove token ownership.
+    require(exists(bridge_assets), error);
+    for (bridge_asset in bridge_assets) {
+        require(bridge_asset.ft_asset_id == asset.id, error);
+    }
 }
