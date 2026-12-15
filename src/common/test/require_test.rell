@@ -38,6 +38,8 @@ function ml_dsa_65_spki() = ML_DSA_65_SPKI_PREFIX + filler(1952);
 function ml_dsa_87_spki() = ML_DSA_87_SPKI_PREFIX + filler(2592);
 function p256_spki() = P256_SPKI_PREFIX + filler(64);
 function slh_dsa_192f_spki() = SLH_DSA_SHA2_192F_SPKI_PREFIX + filler(48);
+function slh_dsa_192s_spki() = SLH_DSA_SHA2_192S_SPKI_PREFIX + filler(48);
+function slh_dsa_256s_spki() = SLH_DSA_SHA2_256S_SPKI_PREFIX + filler(64);
 
 function test_require_pubkey_accepts_pq_keys() {
     // Legacy Dilithium2 size stays accepted for keys registered before ML-DSA.
@@ -64,6 +66,21 @@ function test_require_pubkey_accepts_pq_keys() {
     assert_equals(slh_dsa_192f_spki().size(), 66);
     assert_equals(hybrid_slh.size(), 107);
     require_pubkey(hybrid_slh);
+    // SLH-DSA-SHA2-192s hybrid (recommended validator backup) and the NIST level 5 hybrids.
+    val hybrid_slh_s = envelope(x"50510104", rell.test.pubkeys.alice, slh_dsa_192s_spki());
+    val hybrid_ml87 = envelope(x"50510105", rell.test.pubkeys.alice, ml_dsa_87_spki());
+    val hybrid_slh256 = envelope(x"50510106", rell.test.pubkeys.alice, slh_dsa_256s_spki());
+    assert_equals(hybrid_slh_s.size(), 107);
+    assert_equals(hybrid_ml87.size(), 2655);
+    assert_equals(hybrid_slh256.size(), 123);
+    require_pubkey(hybrid_slh_s);
+    require_pubkey(hybrid_ml87);
+    require_pubkey(hybrid_slh256);
+    require_pubkey(x"5051010400210366b453e66bb7b2e4167ca60763a286ea19cd23d79fbdcff031c5983524d3c36200423040300b06096086480165030403160331007de895991505372af7e5540597fb32ce4a21907a804a270a6a5bca5ef3a7fb16813c90decfb0e9b05b1c7780d6da22c0");
+    require_pubkey(x"505101040021026bcd89bfe5ebd57a82d1d7bd56f6e5d02b833bfb9359c80bc53f6b13fd1e676b00423040300b0609608648016503040316033100feb65ad5fcec154e1d1e4d119418cc259406012f1067721b94e1491fc5fa9420a094f1d78e93f28cefb1b78f03b59729");
+    require_pubkey(x"50510106002102be959eb60cf273f1ac0fabddbb3382eb54fc495dacca64d4e187538c7ca713ac00523050300b0609608648016503040318034100c3c1eabc4694a37adc7a978df0a7ff41cf3edcae9f7a61ce121ce220f572d57d2191a91f7f2af214f9e1544958c04937725ead2a87c6abbc82319c5a1d98952f");
+    require_pubkey(x"50510106002103e2b803217018f84e4eee4d00fc649a8a21528b61a06ec594dc92462ba1b5b10e00523050300b0609608648016503040318034100b7ed148af4e9c42d6b4b7b757f1572ebc1843488b8a5edbf3177032d35344750d01ce25ca72390ec9f5302c2a705e423c5db9ec4c2a1a6ae10ffae13d32e0298");
+    require_pubkey(x"505101050021026995780f0a6c0a416f5e731358661db8a1bb1fb8cc5b2ea11bb4263e1ec1d49b0a3630820a32300b060960864801650304031303820a21008544ec5a7017aa0c6f2696599acec7cc6d4de1eaddacd189a0436f6a33afb2f7e478faf63c294f23e47f97b6cc74eb538a371e5ed45dfd49acc7f8f8bc4c093e48df4a06f86ca183603fa59a902f0afd902e260674d59b4170df174f1ae459593ed342a9148d9c0dfc93d0f8731b67bf182e57b03e40be76c985a0877fa46113fbfe993cbfb2359868d323cbcf9d30574382fd4fdb9975e30dcb18510f249aec8905ef93182d4496dafdf3ebf86588b57ae9a44fe85c7f0d5fe7ad1b8a388c5addfbb1c32958cebc67887cbfe029b7f323f9d993e92a653c3fe0ca6882f1aa9898ff082a634e65340811e39ed79bc6e55af23500de8adf54014f51d27e44cc64783566d7db97660bdaa6c526b357396ed3392481b96c2be42cbaf4c35874a0ec05fcc51fc09f6b7035b4b486da04be99121c1cf1e4f8e80df5eec6500efa2b9c3fd2ebc69c43a80e8608163233d33ec1c3455b6d22276ff30ec273ad3cd3268bfb1a3a8cf3c5a9266eb6fa32a41686cbee0ce9d9084ebe75c5642a8aecec8a01f8697e84adcc66283302ffa1332a067c2c4fb8c9d5eef2c68a94ccd2a8baab506fb6d478e616386ed7d07cef21d1ff5507a9f11c84073795b355ce577169fa3499599a3473d95fadcd0f3be97d9542de5390936e792a036208ddd08690b8ebaa5832928cbdad0a8bd5705c30f65ee99faa66ab6cab476aa1d5b3d6f60c9e2caed622bf69d1b13d6eb0aaccfb7f5eae120217c58a736ba525c71bf3354d3e5b820ed0ad27cf8be085da16467685dba8196dddf6a55a6ebe062e2d7e194a8e8f21811da529a2540cf3ede6b1923812c4cd554bb70953f6cb013171056ef518fd2ed4d403460f40318809e09925ab0129e1590e08221e923d79b7fa83ff96817fb6e0d2887999d6050cf5e818af7b6d7d75a9c061a6424fddb41c38422ad68ac5492c276e0167119884966f35dad0fe156cce252e4233b3c0d0ca58284f5f7812213a9d302b940fb4b46f583d22ac2c3d09b760a785e9f5797b692500fb79657c193a0ed7b29784624e4bbb986b380afb1a627b9fc24bf6eab1a35f9302a64e745f26db9265451b6bab01e607df2d26fbfda7a380ca70008706e9d39bbabf51fab84fae720e4bb11c3b6577872c4394bfbac13e6ce0cc04cabab707e45a1989bcc0c37d17276d8341db9bc73dddb1639d730504df5e09945acc6bea65bcbab4cbac0b9e46f7c07ceef25a495e501dd3a0905f7824da4a19bbc77eb8e332b2a63adf0ec14cb168c5c2c6f6daf73d5091748155ed3ff16d800c21e9227390a5177e1fe68c585294dacbd73cb9cfdc870cc2151c89f37735e3d65ba30d2c05d4677833796ba65766c72e2225138782142b0c5bd2951f1da4e0b7cd00fb3994e48207bac27dc97d9f31cc99b95e7defdfb2c3fd20db17f6ded0aec6e9e65a4ada1a7e66694733ae7d79865ceedc63dad820fa4bbf397c289b31149428613e740f9d5091811aa04cb8ecb06bb6c0649dc47e2643b728f80f6a6cec696c1db930cc23e334cfdfc44edabb1cfe63763b2716453ee26d34fb03d4352d8484b2408bf893db0b196506811512cd7e68cd579e7ba0f1b6a6f76187ff2422e1ea17ae445b0f038bf92b1d3bd6820343aa9e43443b583574577e40b0105e7cbf23fe728993723cc700eda5dfe8651584d2b36e570bb0bbc5a1ce421cabe473a5b183d2d8a1f155475fdf338213441cbb577f222f90441a09e202a00589a9c48d86f0456f8f9fb5209f3beefa6140685a38f161e2c2e0534b2e08d34390182f71b75b690e69cdcb757fcb8d7b2645558ea51c08e7ba4033ff4df2b02630e92506fe3de5c83f5bf2c6380463293fd4044c2354bc2470c63fadb0611ab7b51acde849b38d7b02f978b3d88a649b7598876d2cf94c77266340d22ed9c4a5f4131cc24fb37a32f4fff8c8c96f5a5e1d617cad73dcf701e809d28dee842bc6b46c245ca2b025d79e4c1932d14980451d3393f0bc38811a6e03c96a1e6269427ea4434ef49e2d32c59ccee72f663cb39344d5aa26cbfe18f77ef728a46f61547673a4bab6b0245cf519c3f3ccf86d517cdbf29fcc231760b9ab1d4824d6f73c4dcef4b908e8051c0e1a2e812df4c0411534fb11af5d51c686e3aef1dea9e2a4b8aaf28154436968cb0d5a4252f23715fc1dd85378b62f3f38704f639283ebeb0a27bcbd1030ddee17164fc098210f259c940eea175ea7933658baac134e6d6399dc2d593afd5e9148ae9b335336a3a2c0ce38c314bdca17d96c0564541ec853a270586a7ed6de31b2986e147c5add097e535b3be80150ce0c0aca8b8346953894eac10853eef3f2d3b43bf6a42cce2fe0d3f0476fc9a7ea9a07d97426fa520a2ab85b239fdd9d4379bc61228a62d0d9a3c16f11ab4ad7729d41e84abc04504afb8073654828b9fb2af4ae8c5df08494317851344d1aeb67841324aa3d2d830bbb20f03da92dbde337fea7205ff161a1fe176d5b04976ea1baaaab23c820596a56b6f7e95e6b395686c11ebb4c087ff97e0845567651841d8accb8ee0502c7e74ad47a84c0c33239ea063ab31d06a70034c789265921496a23eb43cc8f185b5d74558c8d9840887dd2f11c721a8a6e4dab428097b5cc0281cc6c72a36d82f28090e0920073244b19a309384458dda98dd9dfef1e061439c52780ba33e66d26e57fa0dfd495463c34c781a6e14cb6b8c989f083244416f9c25e37465dcc341ea26a556c31bb34892ad9690b9fa2052ac0eeea62df5de442e321d0e16bf184f66eb2cec43614d22ff618ae8db6dc18620795011c8e742171a693bcfb27b4151dd853798d4c72a2083a8c39a2fb994e78685f4577346511affb2e7011051002a964b2fa337a6a18e7b1b007a8a2bce54eac6438ccfec16287c86df7d461c319a0a82c0b8ef381a1f02ff85caef0da9ccc6e71ee6df643db07ca97f7daa07c18cbff25a248047dcde44e822bd7f4c68b67caef545594ccf798c7b6d2240e57448f522d451b0448b2f2bcfe68755a38e3de5f9aeb707a444b3c206ebe44feeef7a842afb7c69fcee515f4733cd30a348057f0fb7fd9353a8da837cb6ccb23f59c78f4f5172499e3f17bd7c39dcb41f9e78e17f786a68c196c3d49484f6b2fca1de4d01964250f95894ca64c6571d7153fd90a88b09b8c7592099a305624b9e60e3a1c98d5c6e3b0ec45642664a8cafcfcf6bd648ea4cd25f9031c616f334b050959cb4ff0b9892d49a3f01a4f9f9e0119681b16b169489ae70933a3e6103796da20464de4dd358fe78ad3d3b80e22bb21297c3d44dd7380d2a257b21aaf91d5d168382445aafd218a2019854002dc6a3de264d5ddd6f6de01ab2c14e2faa2339bf99bfea80f1cfb2f8e0d54b19b79a0015ab2ecf93cbe44cb2fb231cc916eddc86c0fae46058f6899a77f76d06a4ec494d716062e9440c5c1ec527b6be15a8856291f7a031f8713fb174a31f10072cd776cd743b863ef3c6615778d6329fc1b84660c525dabf1ac731aa8daeddaba78c3d39e9ce51dcd96ab2daea5c957679ef2304ef8aac9bdcb7017f71784438ada6dfbc384a6bb62ec264d4d8d914c63724b6ec5a3ad6aeeadfc661b277b9bf87dd9c46b4b077a8f9ea43efb5ac65f33ef56f5015a8b24c94f1b8206df3afc98");
     // Real keys from the PQ interop vectors (Postchain/BouncyCastle and TS/noble generated).
     require_pubkey(x"5051010300210388f6425f47c6669649b2f1b72da143e7300cee694dd28ec646bcd173468cf6e400423040300b06096086480165030403170331006a241a6f4976f5cbda3b381c52be102b4b63c6b82b68dfbc80bcd49948d99840756fe891e8251fe05c611e9863117d32");
     require_pubkey(x"5051010300210344e5cd5b12024695a758f16537c40935643a0af8457bb1961168af59be47f12100423040300b0609608648016503040317033100fe08a8b37e80903f57da0670dd1f7c1ea1727efc5c1fa30a302bbb5047154aaf79b7e6d6e24c6cf9d64b15d60cfdca78");
@@ -83,16 +100,32 @@ function test_require_pubkey_rejects_malformed_pq_keys() {
     assert_fails(require_pubkey(filler(2015), *));
 
     // Hybrid: unknown scheme byte or envelope version.
-    assert_fails(require_pubkey(envelope(x"50510104", rell.test.pubkeys.alice, slh_dsa_192f_spki()), *));
-    assert_fails(require_pubkey(envelope(x"50510104", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510107", rell.test.pubkeys.alice, slh_dsa_192f_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510100", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
+    assert_fails(require_pubkey(envelope(x"505101ff", rell.test.pubkeys.alice, slh_dsa_256s_spki()), *));
     assert_fails(require_pubkey(envelope(x"50510203", rell.test.pubkeys.alice, slh_dsa_192f_spki()), *));
+    // Every scheme byte with every other scheme's inner key (scheme/algorithm confusion, downgrade).
+    val inner = [ml_dsa_65_spki(), slh_dsa_192f_spki(), slh_dsa_192s_spki(), ml_dsa_87_spki(), slh_dsa_256s_spki(), ml_dsa_44_spki()];
+    val accepted = [x"50510102": 0, x"50510103": 1, x"50510104": 2, x"50510105": 3, x"50510106": 4];
+    for ((header, own) in accepted) {
+        for (i in range(inner.size())) {
+            if (i != own) assert_fails(require_pubkey(envelope(header, rell.test.pubkeys.alice, inner[i]), *));
+        }
+    }
+    // Level 5 hybrids: one byte short or long, classical half not compressed.
+    assert_fails(require_pubkey(envelope(x"50510105", rell.test.pubkeys.alice, ML_DSA_87_SPKI_PREFIX + filler(2591)), *));
+    assert_fails(require_pubkey(envelope(x"50510106", rell.test.pubkeys.alice, SLH_DSA_SHA2_256S_SPKI_PREFIX + filler(65)), *));
+    assert_fails(require_pubkey(envelope(x"50510106", x"04" + filler(32), slh_dsa_256s_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510104", x"04" + filler(32), slh_dsa_192s_spki()), *));
+    // SLH-DSA-SHAKE-256s (OID .3.30) is not accepted as SHA2-256s.
+    assert_fails(require_pubkey(envelope(x"50510106", rell.test.pubkeys.alice, x"3050300b060960864801650304031e034100" + filler(64)), *));
     // Hybrid: scheme byte does not match the inner algorithm (downgrade / confusion).
     assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
     assert_fails(require_pubkey(envelope(x"50510102", rell.test.pubkeys.alice, slh_dsa_192f_spki()), *));
     // SLH hybrid: wrong SPKI length, unknown parameter set OID (192s = .22), classical half not compressed.
     assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, SLH_DSA_SHA2_192F_SPKI_PREFIX + filler(47)), *));
     assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, SLH_DSA_SHA2_192F_SPKI_PREFIX + filler(49)), *));
-    assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, x"3040300b0609608648016503040316033100" + filler(48)), *));
+    assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, slh_dsa_192s_spki()), *));
     assert_fails(require_pubkey(envelope(x"50510103", x"04" + filler(32), slh_dsa_192f_spki()), *));
     assert_fails(require_pubkey(envelope(x"50510103", p256_spki(), slh_dsa_192f_spki()), *));
     // SLH hybrid: trailing byte or truncated.
