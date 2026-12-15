@@ -14,10 +14,13 @@ module;
  *   - 0x02: compressed secp256k1 (33 bytes) and ML-DSA-65 SPKI (2015 bytes in total).
  *   - 0x03: compressed secp256k1 (33 bytes) and SLH-DSA-SHA2-192f SPKI (FIPS 205, OID
  *     2.16.840.1.101.3.4.3.23, 66 bytes); 107 bytes in total.
- *   - 0x04: compressed secp256k1 and SLH-DSA-SHA2-192s SPKI (OID .3.22, 66 bytes); 107 bytes in total.
- *     The recommended hash-based validator backup (smaller signatures than 0x03, same NIST level 3).
+ *     The hash-based validator backup at NIST level 3.
  *   - 0x05: compressed secp256k1 and ML-DSA-87 SPKI (OID .3.19, 2614 bytes); 2655 bytes. NIST level 5.
- *   - 0x06: compressed secp256k1 and SLH-DSA-SHA2-256s SPKI (OID .3.24, 82 bytes); 123 bytes. NIST level 5.
+ *   - 0x07: compressed secp256k1 and SLH-DSA-SHA2-256f SPKI (OID .3.25, 82 bytes); 123 bytes. The hash-based
+ *     validator backup at NIST level 5.
+ * - Not accepted: 0x04 (SLH-DSA-SHA2-192s) and 0x06 (SLH-DSA-SHA2-256s) hybrids. A node signs every consensus
+ *   message with its key, and these "s" parameter sets take over a second per signature, which stalls consensus.
+ *   Postchain rejects them as block signers too; they remain valid for accounts, not for node keys.
  *
  * The check is structural: it pins the algorithm and length. It does not prove that the key
  * bytes are a valid point or lattice key; Postchain does that when it verifies signatures.
@@ -42,18 +45,15 @@ val P256_SPKI_SIZE = 91;
 val HYBRID_P256_MLDSA65_HEADER = x"50510101";
 val HYBRID_SECP256K1_MLDSA65_HEADER = x"50510102";
 val HYBRID_SECP256K1_SLHDSA_SHA2_192F_HEADER = x"50510103";
-val HYBRID_SECP256K1_SLHDSA_SHA2_192S_HEADER = x"50510104";
 val HYBRID_SECP256K1_MLDSA87_HEADER = x"50510105";
-val HYBRID_SECP256K1_SLHDSA_SHA2_256S_HEADER = x"50510106";
+val HYBRID_SECP256K1_SLHDSA_SHA2_256F_HEADER = x"50510107";
 
 // SLH-DSA-SHA2-192f SPKI DER header (FIPS 205, id-slh-dsa-sha2-192f); the raw key is 48 bytes.
 val SLH_DSA_SHA2_192F_SPKI_PREFIX = x"3040300b0609608648016503040317033100";
 val SLH_DSA_SHA2_192F_SPKI_SIZE = 66;
-val SLH_DSA_SHA2_192S_SPKI_PREFIX = x"3040300b0609608648016503040316033100";
-val SLH_DSA_SHA2_192S_SPKI_SIZE = 66;
-// SLH-DSA-SHA2-256s SPKI DER header (id-slh-dsa-sha2-256s); the raw key is 64 bytes.
-val SLH_DSA_SHA2_256S_SPKI_PREFIX = x"3050300b0609608648016503040318034100";
-val SLH_DSA_SHA2_256S_SPKI_SIZE = 82;
+// SLH-DSA-SHA2-256f SPKI DER header (id-slh-dsa-sha2-256f); the raw key is 64 bytes.
+val SLH_DSA_SHA2_256F_SPKI_PREFIX = x"3050300b0609608648016503040319034100";
+val SLH_DSA_SHA2_256F_SPKI_SIZE = 82;
 
 function has_prefix(bytes: byte_array, prefix: byte_array): boolean =
     bytes.size() >= prefix.size() and bytes.sub(0, prefix.size()) == prefix;
@@ -93,20 +93,15 @@ function is_valid_hybrid_pubkey(bytes: byte_array): boolean {
         return is_compressed_secp256k1(slh[0])
             and is_exact_spki(slh[1], SLH_DSA_SHA2_192F_SPKI_PREFIX, SLH_DSA_SHA2_192F_SPKI_SIZE);
     }
-    val slh_s = split_hybrid_envelope(bytes, HYBRID_SECP256K1_SLHDSA_SHA2_192S_HEADER);
-    if (slh_s != null) {
-        return is_compressed_secp256k1(slh_s[0])
-            and is_exact_spki(slh_s[1], SLH_DSA_SHA2_192S_SPKI_PREFIX, SLH_DSA_SHA2_192S_SPKI_SIZE);
-    }
     val ml87 = split_hybrid_envelope(bytes, HYBRID_SECP256K1_MLDSA87_HEADER);
     if (ml87 != null) {
         return is_compressed_secp256k1(ml87[0])
             and is_exact_spki(ml87[1], ML_DSA_87_SPKI_PREFIX, ML_DSA_87_SPKI_SIZE);
     }
-    val slh256 = split_hybrid_envelope(bytes, HYBRID_SECP256K1_SLHDSA_SHA2_256S_HEADER);
+    val slh256 = split_hybrid_envelope(bytes, HYBRID_SECP256K1_SLHDSA_SHA2_256F_HEADER);
     if (slh256 != null) {
         return is_compressed_secp256k1(slh256[0])
-            and is_exact_spki(slh256[1], SLH_DSA_SHA2_256S_SPKI_PREFIX, SLH_DSA_SHA2_256S_SPKI_SIZE);
+            and is_exact_spki(slh256[1], SLH_DSA_SHA2_256F_SPKI_PREFIX, SLH_DSA_SHA2_256F_SPKI_SIZE);
     }
     return false;
 }
