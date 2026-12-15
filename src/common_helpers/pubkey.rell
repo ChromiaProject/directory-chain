@@ -12,6 +12,8 @@ module;
  *   each with a 16-bit big-endian length.
  *   - 0x01: P-256 SPKI (91 bytes) and ML-DSA-65 SPKI (2073 bytes in total).
  *   - 0x02: compressed secp256k1 (33 bytes) and ML-DSA-65 SPKI (2015 bytes in total).
+ *   - 0x03: compressed secp256k1 (33 bytes) and SLH-DSA-SHA2-192f SPKI (FIPS 205, OID
+ *     2.16.840.1.101.3.4.3.23, 66 bytes); 107 bytes in total. This is the hash-based backup scheme.
  *
  * The check is structural: it pins the algorithm and length. It does not prove that the key
  * bytes are a valid point or lattice key; Postchain does that when it verifies signatures.
@@ -35,6 +37,11 @@ val P256_SPKI_SIZE = 91;
 
 val HYBRID_P256_MLDSA65_HEADER = x"50510101";
 val HYBRID_SECP256K1_MLDSA65_HEADER = x"50510102";
+val HYBRID_SECP256K1_SLHDSA_SHA2_192F_HEADER = x"50510103";
+
+// SLH-DSA-SHA2-192f SPKI DER header (FIPS 205, id-slh-dsa-sha2-192f); the raw key is 48 bytes.
+val SLH_DSA_SHA2_192F_SPKI_PREFIX = x"3040300b0609608648016503040317033100";
+val SLH_DSA_SHA2_192F_SPKI_SIZE = 66;
 
 function has_prefix(bytes: byte_array, prefix: byte_array): boolean =
     bytes.size() >= prefix.size() and bytes.sub(0, prefix.size()) == prefix;
@@ -68,6 +75,11 @@ function is_valid_hybrid_pubkey(bytes: byte_array): boolean {
     if (secp != null) {
         return is_compressed_secp256k1(secp[0])
             and is_exact_spki(secp[1], ML_DSA_65_SPKI_PREFIX, ML_DSA_65_SPKI_SIZE);
+    }
+    val slh = split_hybrid_envelope(bytes, HYBRID_SECP256K1_SLHDSA_SHA2_192F_HEADER);
+    if (slh != null) {
+        return is_compressed_secp256k1(slh[0])
+            and is_exact_spki(slh[1], SLH_DSA_SHA2_192F_SPKI_PREFIX, SLH_DSA_SHA2_192F_SPKI_SIZE);
     }
     return false;
 }

@@ -37,6 +37,7 @@ function ml_dsa_44_spki() = ML_DSA_44_SPKI_PREFIX + filler(1312);
 function ml_dsa_65_spki() = ML_DSA_65_SPKI_PREFIX + filler(1952);
 function ml_dsa_87_spki() = ML_DSA_87_SPKI_PREFIX + filler(2592);
 function p256_spki() = P256_SPKI_PREFIX + filler(64);
+function slh_dsa_192f_spki() = SLH_DSA_SHA2_192F_SPKI_PREFIX + filler(48);
 
 function test_require_pubkey_accepts_pq_keys() {
     // Legacy Dilithium2 size stays accepted for keys registered before ML-DSA.
@@ -57,6 +58,15 @@ function test_require_pubkey_accepts_pq_keys() {
     assert_equals(hybrid_secp.size(), 2015);
     require_pubkey(hybrid_p256);
     require_pubkey(hybrid_secp);
+
+    // SLH-DSA (FIPS 205) hybrid backup scheme.
+    val hybrid_slh = envelope(x"50510103", rell.test.pubkeys.alice, slh_dsa_192f_spki());
+    assert_equals(slh_dsa_192f_spki().size(), 66);
+    assert_equals(hybrid_slh.size(), 107);
+    require_pubkey(hybrid_slh);
+    // Real keys from the PQ interop vectors (Postchain/BouncyCastle and TS/noble generated).
+    require_pubkey(x"5051010300210388f6425f47c6669649b2f1b72da143e7300cee694dd28ec646bcd173468cf6e400423040300b06096086480165030403170331006a241a6f4976f5cbda3b381c52be102b4b63c6b82b68dfbc80bcd49948d99840756fe891e8251fe05c611e9863117d32");
+    require_pubkey(x"5051010300210344e5cd5b12024695a758f16537c40935643a0af8457bb1961168af59be47f12100423040300b0609608648016503040317033100fe08a8b37e80903f57da0670dd1f7c1ea1727efc5c1fa30a302bbb5047154aaf79b7e6d6e24c6cf9d64b15d60cfdca78");
 }
 
 function test_require_pubkey_rejects_malformed_pq_keys() {
@@ -72,8 +82,25 @@ function test_require_pubkey_rejects_malformed_pq_keys() {
     assert_fails(require_pubkey(filler(2073), *));
     assert_fails(require_pubkey(filler(2015), *));
 
-    // Hybrid: unknown scheme byte.
+    // Hybrid: unknown scheme byte or envelope version.
+    assert_fails(require_pubkey(envelope(x"50510104", rell.test.pubkeys.alice, slh_dsa_192f_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510104", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510203", rell.test.pubkeys.alice, slh_dsa_192f_spki()), *));
+    // Hybrid: scheme byte does not match the inner algorithm (downgrade / confusion).
     assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510102", rell.test.pubkeys.alice, slh_dsa_192f_spki()), *));
+    // SLH hybrid: wrong SPKI length, unknown parameter set OID (192s = .22), classical half not compressed.
+    assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, SLH_DSA_SHA2_192F_SPKI_PREFIX + filler(47)), *));
+    assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, SLH_DSA_SHA2_192F_SPKI_PREFIX + filler(49)), *));
+    assert_fails(require_pubkey(envelope(x"50510103", rell.test.pubkeys.alice, x"3040300b0609608648016503040316033100" + filler(48)), *));
+    assert_fails(require_pubkey(envelope(x"50510103", x"04" + filler(32), slh_dsa_192f_spki()), *));
+    assert_fails(require_pubkey(envelope(x"50510103", p256_spki(), slh_dsa_192f_spki()), *));
+    // SLH hybrid: trailing byte or truncated.
+    val good_slh = envelope(x"50510103", rell.test.pubkeys.alice, slh_dsa_192f_spki());
+    assert_fails(require_pubkey(good_slh + x"00", *));
+    assert_fails(require_pubkey(good_slh.sub(0, good_slh.size() - 1), *));
+    // A bare SLH-DSA SPKI is not a node key on its own (only inside the hybrid envelope).
+    assert_fails(require_pubkey(slh_dsa_192f_spki(), *));
     // Hybrid: wrong inner algorithm.
     assert_fails(require_pubkey(envelope(x"50510102", rell.test.pubkeys.alice, ml_dsa_44_spki()), *));
     assert_fails(require_pubkey(envelope(x"50510101", rell.test.pubkeys.alice, ml_dsa_65_spki()), *));
